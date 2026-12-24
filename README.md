@@ -325,3 +325,141 @@ UnrealCSharpAudit/                  ← 本仓库根；各报告的相对链接�
 - **台账**：`09-问题清单/01` **395 行**（P1 2 / P2 13 / P3 348 / 撤销 32）；新增报告 330–335（见 [INDEX.md](INDEX.md) 的「2026-12-11 增量」段）。
 - **提交状态**：B-298 的域重载修复提交 `029dc236`/`7c457cb4` 已于 2026-12-11 19:08 reset，当前 develop 不含该修复。
 - 上文「47 份报告 / 834 条发现 / 未编译未运行」为 2026-09-11 的**原始分析快照**；后续轮次已实编/跑套件，引用现状请看 330–335 与 01。
+
+---
+
+## 2026-12-14 当前状态（B-312 补记）
+
+- **最新插件基线**：`develop` = `fb289da7`（B-311 hostfxr 修复 A 重落地 + F-MIX-009 描述符清理；见报告 344–348）。本日实验先从该 clean 源码重建编辑器，实验后再还原并重建。
+- **F-DOM-031 仍活跃（P2）**：clean `fb289da7` 上 `SetActive 0→1` 后 `obj gc` 仍复现 AV `0x10c`。
+- **设计验证新证据**：报告 [`349`](<08-专项审计/349-轮B-312-F-DOM-031设计验证-CoreCLR域重载常驻动态类与重绑（2026-12-14）.md>) — naive「删 Reset + 激活后全量 Generator」GC 存活但 PIE#2 丢 216 条 BP 动态测试（1892/0）；**A2-α「只保留动态类型、只重绑、不重生成」两轮 2108/0 且 SHA 同基线**。当前候选方向 = A2-α 同形重载，B1 三入口封堵留作退路；详见 349 与 `Saved/Retest/b312/RESULTS.md`。
+- **证据更正**：B-311 原始 CrashContext 实际记录一次 GameThread AV `0x83b81816`（报告 348 未记）；旧 `b299-final`/`b300-run*` 重载后 CSV 均为 1892 行。详见 349 §6。
+- 最新台账口径与条目以 [`09-问题清单/01-全局问题总表.md`](09-问题清单/01-全局问题总表.md) 为准；早前 395 行/13 P2 的段落是 2026-12-11 时点快照。
+
+---
+
+## 2026-12-14 B-313 追补（A2-α 真实重编译与多轮验证）
+
+- **新证据**：[`350`](<08-专项审计/350-轮B-313-F-DOM-031-A2-alpha真实重编译与多轮验证（2026-12-14）.md>) — 手动构建成功的新 `Game.dll` 在同进程中 PIE#1 结束后换盘，经 A2-α `SetActive 0→1`：`MixinAdd` 加 1000000 使 PIE#2 恰 `MixinDelegateInvokeAddReturn`/`MixinThunkCallReturn` 两条翻红；保留的动态 `[UClass]` `GetInt32ValueFunction()` 加 1000 使 `RawDynamicGetInt32Function`/`RawDynamicSetInt32Function` 两条翻红，其余 2106 通过、无崩溃。
+- **稳定性**：A2-α v1 与 v2 各 4 轮 PIE / 3 次 `SetActive 0→1` / 3 次 `obj gc`，4 份 CSV 均 2108/0、SHA 全 `0E153AEA…6C34`，exit0、无新 crash dir。
+- **原型**：v2 只在 v1 基础上清 `PendingAccessors`/依赖图（2 文件 +5/−2，未提交）；**仍缺形状守卫、Mixin 注入 descriptor 重建、既有实例 `.ctor` 契约**，详见 350 §4。
+- **更正**：349 所谓 184 行 CS “既有噪声”实际是自动编译 `Build FAILED.` / 92 Error(s)；349 的 2108/0 是旧 DLL 重绑证据，新代码生效证据由 350 的 M1/M2 提供。349 顶部已加补正。
+
+---
+
+## 2026-12-15 B-314 追补（不兼容老 UClass：A2-β 重新生成路线）
+
+- **维护者裁定**：不用兼容老 UClass；不再为 A2-α 补形状守卫/旧实例兼容。下一轮按 [`351`](<08-专项审计/351-轮B-314-F-DOM-031-A2-beta重新生成路线验证（2026-12-15）.md>) 的 β 主线推进。
+- **β-v1**：CoreCLR 失活保留旧 maps，在 `OnUnrealCSharpModuleActive.Broadcast()` 前（环境绑定前）调 `FDynamicGenerator::Generator()`；GC 存活、exit0，但激活同步产生 18 条 `invalid interface types`，PIE#2 **1892/0**、缺 216。仅改时序不够。
+- **β-v2**：在 v1 上让 `FDynamicInterfaceGenerator` 对已存在接口早退（不 PurgeClass/不 ReInstance，仅为根因探针）；18 条错误清零、无 Fatal/Error，但 PIE#2 仍 **1892/0**，缺恰为 `BlueprintRawDynamic*`108+`BlueprintBlueprintDynamic*`108——**旧 BP 资产不兼容的代价**，按裁定接受，不能叫全量绿。
+- **证明新类工作**：β-v2 换入动态 UClass `GetInt32ValueFunction()+1000` mutant → PIE#2 1892 行中恰 `RawDynamicGetInt32Function`/`RawDynamicSetInt32Function` 两条预期翻红，其余 1890 通过，exit0、无新 crash。
+- **未做/下一步**：最终接口应新建 UClass（不能保留早退为最终语义）；验证新增字段/函数签名等真实元数据变化；pre-broadcast 与现有编译 reload 去重；Mixin descriptor 注入路径与多轮回归。详见 351 §3。
+- **现场**：插件源码已恢复干净 `fb289da7` 并重建；Content/Script/Game.dll 还原 `2DB2…`；实验补丁/日志在 `Saved/Retest/b314/`。
+
+---
+
+## 2026-12-15 B-315 追补（A2-β 动态接口新建与原生探针）
+
+- **β-v3 原型**：[`352`](<08-专项审计/352-轮B-315-F-DOM-031-A2-beta动态接口新建与原生探针（2026-12-15）.md>) — 在 β-v1 上把 `FDynamicInterfaceGenerator` 命中旧接口时的原地 `PurgeClass/ReInstance` 改为：旧 UInterface 改名让位（`DYNAMIC_REINSTANCE`、`REN_DontCreateRedirectors`）、移出 maps、`RemoveFromRoot` 不 MarkAsGarbage；从新反射 `GeneratorInterface(Outer,...)` 新建 canonical UInterface UClass。
+- **读数**：原版与 +动态 getter mutant 两次运行均 exit0、无新 crash dir、Error/Fatal0；原版 PIE#1 2108/0，重载后 GC 存活、PIE#2 **1892/0**（missing 216 仍为两个旧 BP 驱动套件，不兼容代价）；mutant PIE#2 1892 行中仍恰 `RawDynamicGetInt32Function`/`RawDynamicSetInt32Function` 2 条预期失败。
+- **对象级探针（临时 C++）**：PIE#1→PIE#2 canonical `TestRawDynamicFunctionActor` UClass 指针 `…219FA280→…32E16680`、`GetInt32ValueFunction` UFunction `…219C7440→…3630C940`、`TestDynamicInterface` UClass `…1BE4D980→…32EB9380`；`ifaceValid=1`（IsChildOf(UInterface::StaticClass)）；新类 27 props/函数清单完整。
+- **口径补正**：`GetInt32ValueFunction` 的 `FunctionFlags=0x400000` 无 `FUNC_Native`，`Actor->ProcessEvent(Fn,&ReturnValue)` 两轮返回值均未变（-777）；M1/M2/β-v2 的 mutant 差分来自 **C# 测试代码直接调 CLR 方法**，不证明原生 UFunction 派发用新 IL。350/351 顶部已加 B-315 补正；原生派发与真实元数据（增字段/改签名）仍需下轮专门验证。
+- **现场**：已移除临时 `B315Probe.cpp`（存 `Saved/Retest/b315/B315Probe.cpp.artifact`）、恢复源码/Content与 csproj、clean 重建，插件 clean。
+
+---
+
+## 2026-12-15 B-316 追补（原生 UFunction 派发与真实元数据变更）
+
+- **原生路径证据**：[`353`](<08-专项审计/353-轮B-316-F-DOM-031-A2-beta原生UFunction派发与真实元数据变更（2026-12-15）.md>) — 原生类 `ATestCSharpFunctionActor` 的 C++ `BlueprintCallable, BlueprintImplementableEvent` + C# `[Override] GetInt32ValueFunction()` 改方法体 `+1000`（新 Game.dll `55C55F5F…19A87`，手动构建成功）。β-v3 下 PIE#1 `Actor->ProcessEvent` 返回 **21**；换盘重载+GC 后 PIE#2 同 UFunction 返回 **1021**。探针 flags=`0x5c020c00`（含 FUNC_Native 0x400、FUNC_Event 0x800）、valueOffset=0、parmsSize=4。CSV PIE#2 1892 行中仅 `CSharpGetInt32Function`、`CSharpSetInt32Function` 2 条预期翻红，其余 1890 通过，exit0、无新 crash。→ 原生 UFunction 派发已实锤执行重载后新程序集 override；350/351 的 C# 直调口径补正仍适用，普通动态类 `[UFunction]` 路径不同。
+- **真实元数据变更**：在动态 `[UClass] ATestRawDynamicFunctionActor` 只新增 `[UProperty] int BetaAddedProperty=424243` 与 `[UFunction] int BetaAddedFunction()=>424243`（新 Game.dll `9208B178…40C54`，8.74s 0 err）。PIE#1 旧 UClass：props=27、funcs=73、两 Find 均 0；换盘+β-v3 重载+GC 后 PIE#2：canonical UClass 指针换新（`…22E06680→…3322D700`）、接口 `…3367DC00 ifaceValid=1`、**props=28、funcs=74、FindProperty 与 FindFunction 均命中新对象**；CSV PIE#2 1892/0、SHA `AE8304…8AE6`（旧 BP 216 仍缺=不兼容代价）。→ 新增成员被重新生成的新 UClass 承接，不是仅 C# 直调。
+- **剩余**：改已有成员签名/删除/接口新增方法未测；旧 BP 216 仍缺；β-v3 仅 1 次重载；pre-broadcast 与编译 reload 去重、`PendingAccessors` 清理、Mixin descriptor 直测、多轮/内存/其它后端未做。建议 B-317。证据 `Saved/Retest/b316/RESULTS.md`、`B316Probe.cpp.artifact`、`new/Game.native-mutant.dll`、`new/Game.metadata-mutant.dll`；已恢复源/探针/Content/csproj 并重建 clean 基线。
+
+---
+
+## 2026-12-15 B-317 追补（重做 BP 资产恢复 216 ＋ β-v4 收口）
+
+- **BP 资产重做**：[`354`](<08-专项审计/354-轮B-317a-F-DOM-031-重做四个旧BP测试资产并恢复216条（2026-12-15）.md>) 按维护者要求直接重做 4 个旧 BP 资产。旧 207/349 节点图引用已重生成的动态 struct，重载后原地重编译失败；备份旧资产后重建为 4 个 ~24KB 最小 Blueprint（正确动态父类）。216 条旧图断言移植到 C# 基类 `RebuiltBlueprintTests.cs`（36/72/36/72），4 个包装器仍 spawn 新 BP 子类 actor 并调用 `RunRebuiltTests()`。β-v3 下 PIE1/PIE2 **2108/0**，同基线 SHA `0E153…`，216 全部恢复；最终 clean 基线 PIE1 也是 2108/0。**口径**：不再经旧蓝图 VM 图节点，只保留 BP actor 动态继承绑定覆盖。
+- **β-v4 收口原型**：[`355`](<08-专项审计/355-轮B-317b-F-DOM-031-A2-beta-v4去重瞬态清理与Mixin描述符直测（2026-12-15）.md>) 补丁 `Saved/Retest/b317/a2-beta-v4-hardening.patch`：`FDynamicGeneratorCore::Reset` 加 `PendingAccessors.Empty()`；域卸载清生成记账、全/增量 Generator 成功后置位、OnActive 已有成功生成则不重复；Mixin 探针看 `TestCSharpFunctionActor` 14 个 Mixin UFunction，PIE1 结束/SetActive1后/PIE2 均 **14 descriptors/14 execBound**；β-v4 两轮 2108/0 同 SHA。去重 run 命中 `alreadyGenerated=1 willGenerate=0` 且 PIE2 2108/0。
+- **未完成边界**：真实 Compile 回调端到端、改签名/删除/接口新方法、β ≥3 多轮/内存/其它后端、`FScriptDomainScope` fail-closed 未做；核心功能面已证据齐但未达提交收口；插件源码已还原 clean `fb289da7`，补丁待审；测试工程保留重做资产/runner/最终 DLL `059E13F0…0C7977`。
+
+---
+
+## 2026-12-15 B-318 追补（β-v4 正式化门禁：真实编译 reload、3 轮+GC、fail-closed）
+
+- **真实编译 reload**：[`356`](<08-专项审计/356-轮B-318-F-DOM-031-β-v4正式化门禁-真实编译reload、三轮重载GC与fail-closed（2026-12-15）.md>) 新增临时 partial `B318CompileReloadMarker.cs`（UProperty）→ `UnrealCSharp.Editor.Compile` 产出新 Game.dll `EA2E4CBF…009811`；编译置 Outdated，下一次 PIE pre-begin reload 一次全量生成（`inactive→active willGenerate=1→full executed ok`），dynClass `…411C085280→…412F499380`、`hasMarker=0→1`、iface新 `…412F503200 valid=1`、PIE#2 2108/0、Mixin14/14/14。真实增量映射路径未取。
+- **3 轮重载+GC**：同进程初始 PIE + 3 次 SetActive 重载 + 3 次 obj gc，4 份 CSV 全 **2108/0** 同 SHA `0E153…6C34`，exit0、无新 crash、错误日志0；每轮生成一次、canonical 类/接口指针换新、Mixin14/14/14。**WorkingSet/PrivateBytes/ALC 未采集**，不构成内存泄漏门禁。
+- **fail-closed**：`FScriptDomainScope` 增 `bExecuted/IsValid()`；full/incremental Generator `!IsValid()` 时 Error 日志、不置成功记账、不广播 OnEndDynamicGenerator。临时注入 `UC_B318_FORCE_SCOPE_FAILURE` → Error skip 日志、无 success、`generatedSinceReload=0`、Mixin descriptors=0；清注入重试成功→generated=1、Mixin14/14/14、PIE#2 2108/0。
+- **冻结候选补丁**：`Saved/Retest/b318/a2-beta-v4-candidate.patch`（9722B，可对 clean `fb289da7` git apply --check）；全部临时日志/注入/探针已移除，插件已还原 clean 并重建；Content/bin/publish Game.dll 恢复 `059E13F0…0C7977`。仍不建议直接合入：内存指标、真实增量去重、形状变更矩阵（B-319）及代码审阅未过。
+
+---
+
+## 2026-12-15 B-319 追补（真实增量去重、形状矩阵、内存观测）
+
+- **真实增量去重通过**：[`357`](<08-专项审计/357-轮B-319-F-DOM-031-β-v4形状变更矩阵、真实增量去重与内存观测（2026-12-15）.md>) 修改既有映射动态源 `TestRawDynamicFunctionActor.cs` 新增 `B319IncrementalMarker`→PIE pre-begin 真实编译→`inactive→[B319GEN] incremental files=1 valid=1 executed=1→active alreadyGenerated=1 willGenerate=0`（跳过 full）→PIE2 2108/0 同SHA；新类 `…4116F78480→…41291E9D80`、props27→28含新 IntProperty、Mixin14/14/14、exit0/错误0。
+- **形状矩阵**：S1 UFunction `int(int)`→`long(long,byte)`：`[2,8]→[3,24]` Int64/Byte/Int64，新UClass；S2 `StringProp:StrProperty→TextProperty`；S3删 `StringProp`+`RemovableFunction`：props2→1/funcs2→1。三项通过。
+- **动态接口 blocker（既有生成限制，非 β-v4 引入，未修）**：I1 接口新增 `[UFunction] int ShapeInterfaceMethod(int)` + 实现类实现 → 实现类 UClass funcs2→3，**接口 UClass funcs 仍0**；I2 `ITestB319ShapeInterface : ITestB319BaseInterface` → 新接口 UClass super **仍 `/Script/CoreUObject.Interface`**，未到基接口。F-DOM-031 对动态接口方法/继承形状尚不成立，不能宣称可提交。
+- **内存**：3轮重载+GC 仍4×2108/0同SHA、错误0；外部每2s采样135点：post-GC WorkingSet **3419.5→3383.6→3359.4 MB**、Private **4123.9→3944.1→3980.6 MB**，峰值略降/持平、无持续增长；**只是进程级指标，托管堆/ALC计数未取得**，不能排除慢漏。
+- **候选不变**：清理后 diff 与 `b318/a2-beta-v4-candidate.patch` SHA256 完全一致；临时日志/探针/形状fixture已移除，原源与 Game.dll `059E…0C7977` 恢复，csproj net10、插件 clean、无编辑器进程。
+- **下一步**：先确认/修动态接口方法与接口继承生成（或修订验收为明确不支持）；补托管堆/ALC观测；候选尚不可提交。
+
+---
+
+## 2026-12-15 B-320 追补（动态接口方法与接口继承生成修复）
+
+- **根因与修复**：[`358`](<08-专项审计/358-轮B-320-F-DOM-031-动态接口方法与接口继承生成修复（2026-12-15）.md>) 动态接口生成实际使用 source generator 的 U wrapper 反射（IsClass=1，仅有 ctor/StaticClass），`UInterfaceToIInterface` 取到的 I 接口反射在 managed `Utils.cs` 与 C++ `FClassReflection` 中因 `IsClass=false` 不返回 interfaces/methods。修复 managed Utils（interface 填充 descriptor arrays + GetClassMethods→shapeInterface I 反射 count=1 ShapeInterfaceMethod），放宽 ParseDescriptor/ParseMethods，FDynamicInterfaceGenerator 从 I reflection `GetInterfaces()` 选基接口作为 ParentClass/依赖，并把依赖收集改传 I reflection。
+- **验证（runtime reload）**：I1 新 `shapeInterface` UClass **funcs0→1** `ShapeInterfaceMethod[2,8](InValue:Int32:0;None:Int32:1;)`（实现类funcs3）；I2 新 `shapeInterface` super **`/Script/CoreUObject.TestB319BaseInterface`**（baseInterface super Interface）。全量 β-v4 两轮（修复 UE.dll 449F + 原 Game.dll 059E）PIE#1/PIE#2 **2108/0 同 SHA**，exit0、错误0。
+- **未解边界**：冷启动 post-engine-init generator 后立即 funcs1，但约2.6s后 `Class->Children==null`（`FindObject`仍在、rooted1，非GC；AddToRoot无效）；冷启动持久性未知/未修。I1/I2仅UClass元数据，未验证蓝图/ProcessEvent调用；新方法flags=0x400000（无Native/BlueprintCallable）。内存/ALC未重测。
+- **候选与现场**：合并候选 `Saved/Retest/b320/a2-beta-v4-shapefix-candidate.patch`（9 files，SHA256 `89C80EF9…4D224F1`，clean fb289da7 apply-check=0）；全部临时探针/日志/root已移除；插件含 Utils.cs 恢复 clean，重建后 Content UE.dll 恢复 `4C13…B36B0`、Game.dll `059E…0C7977`，csproj net10；暂不建议直接提交主干。
+
+### 2026-12-15 B-321 追补（冷启动接口 UFunction 边界复测并撤回）【⚠️ 撤回已被 B-322 推翻，见下】
+- 重新应用同一 B-320 候选后，最终候选冷启动直接加载 I1 mutant：6 次独立冷启动全通过——2次带 Tick 监控各52/52帧 funcs1、1次仅探针14/14、两次26秒长跑各26/26 probes funcs1（跨~31s）、1次仅AddToRoot实验14/14。I2 冷启动14/14 `shapeInterface super=/Script/CoreUObject.TestB319BaseInterface`。未再出现 B-320 旧诊断构建的 Children 清空；仅加回 AddToRoot 不复现，旧失败不能归因最终候选，**撤回 B-320 冷启动 blocker**（触发因素未明，旧失败只在临时诊断构建观察到）。
+- 纯最终候选（探针/日志/实验全部移除）全量 β-v4 PIE1/PIE2 **2108/0 同 SHA**、exit0 crash0 错误0。候选不变 `b320/a2-beta-v4-shapefix-candidate.patch`（SHA `89C80EF9…4D224F1`）；B-321无新生产修改。报告 [`359`](<08-专项审计/359-轮B-321-F-DOM-031-冷启动接口UFunction边界复测与撤回（2026-12-15）.md>)，已在358/INDEX/台账加更正。另更正`B320Probe.cpp.artifact`未归档。
+- 仍存缺口：接口 UFunction 仅UClass元数据；Blueprint/ProcessEvent/原生接口方法派发未验证；内存/ALC未重测。插件clean fb289da7、csproj net10、DLL恢复UE4C13/Game059E，无项目编辑器进程。
+
+### 2026-12-15 B-322 追补（冷启动 CodeAnalysis 根因修复 + 接口 UFunction 真实派发）
+- **更正 B-321**：B-321 的“不可复现/撤回”作废。真实根因是编辑器 `OnPostEngineInit` 异步 `CodeAnalysisGenerator`（`FDynamicInterfaceGenerator::CodeAnalysisGenerator`）拿 C# `ITestB319...` 名查 full generator 以 `UTestB319...` 为键的 `DynamicInterfaceMap` 失配，以空 ProcessGenerator 重建同名接口 UClass，清掉 UFunction 并将父接口重置。B-321 因删除 fixture 源/重建原 Game 使 `Dynamic.json` 不含 B319 而漏复现。
+- **修复**：CodeAnalysis 前把 I 名规范化为 U wrapper 名再查/创建。冷启动（fixture 源存在、Dynamic.json 含 B319）：I1 `ifaceFuncsDirect=1` 持久；I2 `ifaceSuper=/Script/CoreUObject.TestB319BaseInterface` 持久。新候选 `b322/a2-beta-v4-shapefix-codeanalysis-candidate.patch`（SHA256 `7F328FA7…DDBF39`，9 files，169+/40-，含 B320+B322；clean `fb289da7` apply-check=0）。
+- **真实派发**：fixture 变体将接口/实现方法标 `[UFunction, BlueprintCallable, BlueprintImplementableEvent]`；最终build PIE 内 spawn 动态 actor，调用实现类 UFunction `ProcessEvent(InValue=41)` 返回 **42**（`InValue+1`），flags `0x0c400c00` native=execCallCSharp。原始仅 `[UFunction]` 的接口/实现 flags `0x00400000/0x00400000` 不派发；直接对接口 UClass 自己的 UFunction 调 ProcessEvent 仍 -777（无 Native/默认指针）——真实派发走实现类 UFunction，接口UFunction 自身直接调用仍是边界。
+- **回归**：clean Dynamic.json 环境两次全量 `b322-regression2/3` 均 PIE#1/PIE#2 2108/0 同SHA、exit0 crash0 错误0；首次带残留 fixture 清单 run `b322-regression` PIE2 出现1条非接口断言 `BlueprintReflectionGetArrayProperty=false`，清理后未再现（记录保留）。报告 [`360`](<08-专项审计/360-轮B-322-F-DOM-031-冷启动CodeAnalysis覆盖根因修复与接口UFunction真实派发（2026-12-15）.md>)；插件/Utils/DLL/csproj已还原clean。仍缺：直接接口UFunction派发、真实Blueprint VM图调用、内存/ALC。
+
+### 2026-12-15 B-323 追补（真实 Blueprint VM 接口调用与注解语义）
+- 程序化构造并编译真实 transient Blueprint（父类动态 C# Actor，函数图调用接口 UFunction 并返回）；PIE 内通过 BP VM 对绑定的 C# 动态 actor 发接口调用，验证结果与注解矩阵：
+  - `[UFunction]`：BP 编译拒绝（not called from Blueprint）；
+  - `[UFunction, BlueprintCallable]`：编译通过但 VM 返回 **0**，实现类 UFunction flags `04400000` 无 Native；
+  - `[UFunction, BlueprintCallable, BlueprintImplementableEvent]`：VM 返回 **42**（`InValue+1`），实现类 UFunction flags `0c400c00` native=execCallCSharp；
+  - `[UFunction, BlueprintCallable, BlueprintNativeEvent]`：同样返回 **42**，flags `0c400c00`。
+- 结论：动态接口方法从蓝图真实调用需 **BlueprintCallable + BlueprintImplementableEvent/BlueprintNativeEvent** 两者同时标注接口与实现；仅 `[UFunction]` 只是元数据。B-323 **无新生产代码改动**，候选仍 `b322/a2-beta-v4-shapefix-codeanalysis-candidate.patch`（SHA `7F328FA7…DDBF39`）。
+- 回归：纯候选 clean Dynamic.json `b323-regression` PIE#1/PIE#2 **2108/0 同SHA**、exit0 crash0 错误0；6份变体单PIE CSV全部2108/0。报告 [`361`](<08-专项审计/361-轮B-323-F-DOM-031-真实BlueprintVM接口调用与注解语义矩阵（2026-12-15）.md>)。
+- 另：B-322报告360的详细条目补记于INDEX；插件/Utils/DLL/csproj已还原clean，临时probe/源目录/生成JSON已清理或重新生成clean。仍缺：直接接口UFunction原生派发、BlueprintCallable-only自动绑定（可选改进）、内存/ALC。
+
+### 2026-12-15 B-324/B-325 追补（最终内存门禁 + BlueprintCallable 自动 native 绑定）
+- **B-324**：4轮 PIE + 3轮 SetActive reload/GC，托管堆 after 全GC：baseline 7.25MB → after_reactivate 7.82×3 → after_objgc 7.55×3 MB；ALC 始终3（可卸载1），assemblies 17，Game/UE各1；进程WS/Private波动无累积；4份CSV均2108/0同SHA。内存/ALC门禁通过。报告 [`362`](<08-专项审计/362-轮B-324-F-DOM-031-最终门禁托管堆ALC观测与四轮PIE三轮重载（2026-12-15）.md>)。
+- **B-325**：`FCSharpBind::BindImplementation` 对动态类自身声明的非Native `BlueprintCallable` UFunction 与 BlueprintEvent 同路绑定native thunk。真实 BP VM：callable-only **0→42**，实现类 flags `04400000→04400400` native=execCallCSharp；既有BIE仍42。**最终候选** `b325/a2-beta-v4-b325-callable-dispatch-candidate.patch` SHA256 `D29641EA8A1A9B02D702B7E515FCB7452CDB992B484BEB6A67243154D4D2E68F`（10 files，182+/41-，clean apply-check0）。最终纯候选 b325-regression PIE#1/PIE#2 **2108/0 同SHA**、exit0 crash0错误0。报告 [`363`](<08-专项审计/363-轮B-325-F-DOM-031-BlueprintCallable单用自动native绑定与最终候选收口（2026-12-15）.md>)。
+- 结论：F-DOM-031 功能与内存门禁均收口，建议提交最终候选。现场已恢复 clean fb289da7、csproj net10、Game.dll `059E…0C7977`、UE.dll `4C13…B36B0`、Dynamic.json clean；临时probe/fixture删除。限制：内存数据对应B322候选，最终B325候选仅加动态callable绑定并已过全量；“仅BlueprintCallable”现可自动工作，显式BIE/BNE路径仍是既有推荐写法。
+
+### 2026-12-15 B-326 最终收口（本地提交 + 最终候选内存复测 + F-DOM-031关闭）
+- 最终候选已应用到插件并创建**本地commit（不推送）**：分支 `audit/dom-031-b325-final`，commit `9205d4c4351e9ff6a76a84182537c1202bfbadd9`，parent `fb289da7`，10 files，182+/41-；工作树 clean、无 upstream。
+- 在提交后的最终候选上重跑B324同版内存/ALC门禁：4轮PIE+3轮reload/GC；managedAfter reactivate 7.82×3、objgc 7.55×3MB；ALC=3（可卸载1）/assemblies17/Game+UE各1全程不变；4份PIE CSV 2108/0同SHA。此前“内存数据对应旧候选”的唯一实质缺口已关闭。
+- 纯最终候选（探针移除、CodeAnalysis clean、Rebuild）post-commit回归 **2108/0×2同SHA**，exit0 crash0错误0。报告 [`364`](<08-专项审计/364-轮B-326-F-DOM-031-最终候选本地提交、内存复测与审计收口（2026-12-15）.md>)，证据 `b326/RESULTS.md`。
+- 审计收口：台账 F-DOM-031 主状态改为 **✅已验证/本地已提交9205d4c4（不推送）**；边界处置：直接接口UFunction派发接受为文档化限制；`[UFunction]`仅元数据，推荐BlueprintCallable+BIE/BNE（B-325后仅BlueprintCallable也可工作）。
+- 哈希更正：最终纯候选clean rebuild为 Game `4D549729…FAD2018A` / UE `C8808BF1…A4B0DA8`；此前记录的`059E…/449F…`来自增量旧输出，以B-326为准。现场：分支clean、csproj net10、CodeAnalysis clean、无项目UnrealEditor进程。
+
+### 2026-12-15 B-327 F-MIX 全量收口（历史 audit/f-mix-final：该分支全部 35 编号关闭、本地提交不推送；非 204c6b44 复验）
+- 分支 `audit/f-mix-final`，commit `c4117f3906e1923b7f226606c0fc41ba69b224f3`（parent `9205d4c4`）；全部 F-MIX：已修复 27、证伪撤回 4（012/016/018/019）、接受文档化限制 3（005/006/020）、观察关闭 1（029）。主表 26 行终态全部更新为已修复/接受限制/证伪撤回，无活跃/潜伏。
+- 本轮新修 20 条：004/007/008/010/013/014/015/017/021/022/023/024/025/026/027/028/030/031/033/034。关键：F-MIX-015 描述符按声明 owner UClass 归一化（Native+BP子类共享1份 rooted UFunction，count0→1）；F-MIX-010/024/025/028/031 注入所有权/重载拒绝/清理/缺 descriptor 兜底；F-MIX-030 记录实际初始化参数精确逆构（含 OutParm，不碰未初始化 Return）；F-MIX-017 失配一次 Warning+Super；F-MIX-033 事务前移保证 undo；F-MIX-004 禁 orphan+ClearCompilerMessage。
+- 探针（临时 C++/C#，已清理）：`descriptor_share=1`、`negative_cache=0`、`foreign_untouched=1`、`overload_injected=0`、`missing_getter_injected=0`、`lookup/runtime/descriptor 16→0`、out-FString×1024 内存 +9.4~10.1MB（对照 managed 每次新建 +100.7MB）且副作用777；Editor 探针 `orphan_gone=1 any_orphan=0 msg_cleared=1 metadata_updated=1 hash_updated=1`，undo 后 `display/hash/orphan restored=1`。
+- 回归：clean Editor 最终实编 Succeeded；Game target 在撤回冗余 hook 前的同候选上实编 Succeeded；官方两轮 2108/0×2 同 SHA `0E153AEA…F6C34`，exit0 new crash0 error0；纯 managed Game/UE = `4D549729…FAD2018A` / `C8808BF1…A4B0DA8`；style lint PASS。
+- 崩溃隔离：曾把 DescriptorRegistry 直挂 OnPreExit 尝试加固 F-MIX-016，发现两轮重载退出 AV；隔离移除后 exit0/crash0，故撤回该多余 hook，维持 FEngineListener→InActive→Reset 的现有清理链（F-MIX-016 证伪撤回）。
+- 残余边界：5.8+ 外层宏分支未在本机实编；F-MIX-005/006/020 为接受的非 blocker 限制；F-MIX-030 未覆盖非注入普通 override 路径；详见报告 [`365`](<08-专项审计/365-轮B-327-F-MIX全量收口（2026-12-15）.md>)。现场：临时 probe/fixture/debug API 全删，csproj net10，工作树 clean、未 push。
+- 后续清理提交 `0a26578e`（清审计标号）与 `9e2d3c7f053b1b19461dfed56589b7ca5abd90ef`（按维护者要求删除本轮全部新增日志/注释、回收闲置 API/状态、单出口与排版整改）：最终 `style-norm-cleanup-final` PASS、C++17 syntax CLEAN；UBT Editor Succeeded（46.47 s）；官方两轮回归 `fmix-norm-cleanup-regression-4` 2108/0×2 同 SHA、exit0/new crash0；无新增日志/注释/公开 API。
+- 台账：`01` 主表 26 行 F-MIX 全终态；`INDEX.md` 新增 365 行；本 README 追补；`08-…/365` 含逐条根因/改动/验证/边界。
+
+---
+
+## 2026-12-24 当前状态（提交 204c6b44 对账）
+
+- **当前插件**：`develop`＝`origin/develop`＝`204c6b44b5f5c3a625fd98edd4fc715ba358c3b5`（提交时间 2026-12-24 21:13:19 +0800；parent `fb289da7`）。本提交 **21 个受跟踪文本文件，+400/−208**；暂存区为空，受跟踪文本工作树 clean，只有 `Source/SourceCodeGenerator` 子模块工作区指针未提交（提交树／索引 `99e4263`，工作区 `ee7d22f`、分支 `5.5`、`net8.0`；不属于本提交）。
+- **F-MIX 现态**：**代码／结论在位 24／未修复 3（F-MIX-007、021、026）／证伪撤回 4／接受限制 3／观察关闭 1**。F-MIX-007 仍不过：`b30-style-lint -Base fb289da7 -Target 204c6b44` FAIL（1 file；`FCSharpMixinFunctionRegistry.cpp:313` 新增行 113 列，OverWidth=1；`FDynamicInterfaceGenerator.cpp` 的旧 3 条超宽已消）；F-MIX-021 的 `UnrealCSharpEditor.Build.cs` 三依赖仍在 Private，F-MIX-026 的 `TConsoleVariableScope.h` 未加入 `static_assert`（按维护者判定恢复原样）。F-DOM-031 修复代码已包含在 `204c6b44`。**其余 24 条是提交内代码／结论在位；历史验证归 `9205d4c4→9e2d3c7f`，本提交未重跑实编／回归。**
+- **静态检查（本轮实测，针对 204c6b44）**：`b30-style-lint.ps1 -Base fb289da7 -Target 204c6b44` **FAIL**（1 file，OverWidth=1，Trailing=0，`git diff --check` exit 0，AddedMax=113）；`-Base 7bd5a67a -Target 204c6b44` FAIL（17 files／OverWidth=35，最长 131）；`b29-xversion-lint.ps1 -Mode Syntax -DiffBase fb289da7` **CLEAN**。仅为静态检查。
+- **验证边界**：对 `204c6b44` 本轮未跑 UBT／探针／2,108 回归；`Saved/Retest` 无 12-18 之后的新证据产物。349–365 的历史实验、探针、内存与回归记录仍只属其各自记录的历史分支，不能当作 `204c6b44` 的复验结果。
+- 逐条对照见 [`09-问题清单/01-全局问题总表.md`](09-问题清单/01-全局问题总表.md) 顶部 2026-12-24 横幅与已改的行。364／365 与 05 §198 已改为最新提交口径；349–365 的历史实验记录本身不改写，并各加了最新提交对照注记。
