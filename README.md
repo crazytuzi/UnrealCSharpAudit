@@ -456,10 +456,140 @@ UnrealCSharpAudit/                  ← 本仓库根；各报告的相对链接�
 
 ---
 
-## 2026-12-24 当前状态（提交 204c6b44 对账）
+## 2026-12-24 对账（提交 204c6b44；已被下方 2026-12-25 B-328 复验状态取代）
 
 - **当前插件**：`develop`＝`origin/develop`＝`204c6b44b5f5c3a625fd98edd4fc715ba358c3b5`（提交时间 2026-12-24 21:13:19 +0800；parent `fb289da7`）。本提交 **21 个受跟踪文本文件，+400/−208**；暂存区为空，受跟踪文本工作树 clean，只有 `Source/SourceCodeGenerator` 子模块工作区指针未提交（提交树／索引 `99e4263`，工作区 `ee7d22f`、分支 `5.5`、`net8.0`；不属于本提交）。
 - **F-MIX 现态**：**代码／结论在位 24／未修复 3（F-MIX-007、021、026）／证伪撤回 4／接受限制 3／观察关闭 1**。F-MIX-007 仍不过：`b30-style-lint -Base fb289da7 -Target 204c6b44` FAIL（1 file；`FCSharpMixinFunctionRegistry.cpp:313` 新增行 113 列，OverWidth=1；`FDynamicInterfaceGenerator.cpp` 的旧 3 条超宽已消）；F-MIX-021 的 `UnrealCSharpEditor.Build.cs` 三依赖仍在 Private，F-MIX-026 的 `TConsoleVariableScope.h` 未加入 `static_assert`（按维护者判定恢复原样）。F-DOM-031 修复代码已包含在 `204c6b44`。**其余 24 条是提交内代码／结论在位；历史验证归 `9205d4c4→9e2d3c7f`，本提交未重跑实编／回归。**
 - **静态检查（本轮实测，针对 204c6b44）**：`b30-style-lint.ps1 -Base fb289da7 -Target 204c6b44` **FAIL**（1 file，OverWidth=1，Trailing=0，`git diff --check` exit 0，AddedMax=113）；`-Base 7bd5a67a -Target 204c6b44` FAIL（17 files／OverWidth=35，最长 131）；`b29-xversion-lint.ps1 -Mode Syntax -DiffBase fb289da7` **CLEAN**。仅为静态检查。
 - **验证边界**：对 `204c6b44` 本轮未跑 UBT／探针／2,108 回归；`Saved/Retest` 无 12-18 之后的新证据产物。349–365 的历史实验、探针、内存与回归记录仍只属其各自记录的历史分支，不能当作 `204c6b44` 的复验结果。
 - 逐条对照见 [`09-问题清单/01-全局问题总表.md`](09-问题清单/01-全局问题总表.md) 顶部 2026-12-24 横幅与已改的行。364／365 与 05 §198 已改为最新提交口径；349–365 的历史实验记录本身不改写，并各加了最新提交对照注记。
+
+---
+
+## 2026-12-25 当前状态（B-328 对 204c6b44 的提交后复验）
+
+- **结论**：`204c6b44b5f5c3a625fd98edd4fc715ba358c3b5` 在当前工作区通过提交后复验；**F-DOM-031 从待复验改为已验证／已关闭**。复验未改插件生产源码，临时探针与夹具全部清理。详见 [`366`](<08-专项审计/366-轮B-328-204c6b44提交后复验（2026-12-25）.md>)。
+- **被测树**：插件 `develop`＝`origin/develop`＝`204c6b44`；工作树仅既有 `Source/SourceCodeGenerator` 子模块改动（工作区 `ee7d22f` / `5.5` / `net8.0`，gitlink `99e4263`），本轮未切换或提交子模块。工程仓既有 49,558 项脏状态未动；审计库 `main`＝`origin/main`＝`a417044`。
+- **静态门禁**：`b30-style-lint -Base fb289da7 -Target 204c6b44` 仍 FAIL（1 文件，`FCSharpMixinFunctionRegistry.cpp:313` 113 列，OverWidth=1；Trailing/SpaceFail 0）；`-Base 7bd5a67a` FAIL 17 文件/OverWidth=35；`b29-xversion-lint -Mode Syntax -DiffBase fb289da7` CLEAN；`git diff --check` 0。**F-MIX-007 仍未修复**。
+- **实编**：Editor `UnrealCSharpTestEditor Win64 Development` Succeeded（60.76 s / 16 actions）；Game target `UnrealCSharpTest Win64 Development` Succeeded（51.42 s / 13 actions，仅工程既有 C4996 测试源码警告）。托管重建须先保证 Interop 已产出，再 `dotnet build Script\Game\Game.csproj -c Debug -t:Rebuild` ⇒ 0 warning/0 error；整解 `Script.sln -t:Rebuild` 会因并行时 UE 借不到新 Interop.dll 而报 13,820×CS0246（装置顺序问题，不是插件缺陷）。
+- **终态纯构建托管哈希**：Game `94822F95A20A404732581FAAE8BB079B402AC0796D945845CFB939FED547C786`；UE `E98018BF33AD33DCB3A6780853FB4540B2590698B07FBDD4CA85ABD4F1284638`；Interop `2BAE18EF7BFBED37ED27C85881F2C4AEFCD5BF8ED57EE81BC6593727E7B28798`。Editor 插件最终纯哈希：UnrealCSharp `5E731B0F…D88008`、Core `108546C7…C4283DF1`、Editor `33B32F5A…45D90DE8`。
+- **全量回归**：共 **10 份新 CSV**（探针前两轮重载 2、内存门禁 4、Mixin 探针 2、清理后终态纯构建两轮重载 2）全部 **2108/0**、同一 SHA `0E153AEA8CE9DD7CC2EFAD0FB729C62EAB237026916B23027CA1237F158A6C34`；每份 Mixin 相关 132 行全过；exit 0、new crash dirs 0、错误模式 0。终态纯构建重跑：`b328-final-pure-regression` 两轮 2108/0 同 SHA。
+- **F-DOM-031**：在 204c 上重挂 B-324 内存探针再跑 4 轮 PIE + 3 轮 SetActive reload/objgc：managedAfter baseline **7.25** → after_reactivate **7.82×3** → after_objgc **7.55×3** → after_pie **11.14×3** → final **10.51 MB**；12/12 快照 ALC=3（可卸载 1）、assemblies=17、Game=1、UE=1；135 点进程采样 WS max 3424.2 MB / Private max 4394.7 MB，无单调增长；4 CSV 全 2108/0 同 SHA；exit0 crash0。判读：**通过，可关闭 F-DOM-031**。证据 `Saved/Retest/b328`（RESULTS.md、managed-memory.csv、process-memory.csv、logs、out/b328-*）。
+- **Mixin 精简公开 API 复验**：原 365 探针依赖的 Debug accessor 已随最终清收删除，原样不可编译；本轮改用公开 API 精简探针＋归档 C# 夹具（临时，已删）两次运行：`descriptor_share=1`；missing descriptor 两次 null；`MixinOverloadProbe`、`get_MixinNoGetterProbe` 均未注入（null）；`pre_reset lookup/descriptor/runtime = 16/16/16` → `post_reset = 0/0/0`；out-string 副作用 **777**。**残余边界**：F-MIX-010 foreign_untouched、F-MIX-023 内部 map 计数、F-MIX-004/033 编辑器 undo 探针未重跑；F-MIX-030 `UsedPhysical` 两轮读数 20.30 MB 与 12.62 MB（分批 1.11/2.19/0.90/12.62 MB 累计、非单调），高于历史 final 的 9.4–10.1 MB 区间，只登记为边界，不宣称精确复现或完全通过。
+- **现行剩余**：F-MIX 仍 24 条代码/结论在位、**未修复 3（F-MIX-007、021、026）**、证伪 4、接受限制 3、观察关闭 1；开放 P2 仅 **F-CV-014**（版本下限声明缺失）。本轮未改这些状态。复验后 F-DOM-031 关闭，主表开放 P2 从 2 条降为 1 条；其余仍以 P3 存量为主，不因本轮复验改变处置。
+- **台账**：`09-问题清单/01-全局问题总表.md` 顶部新增 12-25 B-328 横幅并将 F-DOM-031 行改为已验证/已关闭；`05-已完成（P2与P3）.md` 追加 §199；`INDEX.md` 增 366 行；本 README 追加本节（上节 12-24 保留为历史对账）。
+
+---
+
+## 2026-12-25 B-329（历史；EngineVersion 5.0.0 声明已撤回）
+
+> 🔴 **2026-12-25 17:15 撤回**：本节关于 `EngineVersion: 5.0.0` 作为“版本下限”的结论错误，字段已于 17:15 从 `.uplugin` 移除（5.6 上写 5.0.0 会触发 `was designed for build 5.0.0. Attempt to load it anyway?` 弹窗）；下方保留为历史记录，现行口径见 B-330 与报告 368。
+
+- **用户决定与改动**：按「就写5.0吧」，在 `Plugins/UnrealCSharp/UnrealCSharp.uplugin` 的 `VersionName: 1.5.0` 后写入 `"EngineVersion": "5.0.0",`（工作区改动、**尚未提交**；补丁 `Saved/Retest/b329/uplugin-engineversion-5.0.0.patch`；1237→1265 B；before/after SHA `4341C537…E5B7E3`/`8BEA7BC4…ABEB70`；JSON 解析通过、Modules=7）。插件 `README.md:24` 原已写 `Unreal Engine 5.0 - Unreal Engine 5.8`，未改。
+- **UE5.0 真实实编（新补）**：独立最小工程 `Saved/Retest/b329/UE50Check`（Source/Script junction 回主插件；`.uplugin` 副本与 after 同 SHA）。子模块临时 `origin/5.0` `b851f88`（传统 C++ SourceCodeGenerator），用 5.0.3 `Build.bat UE50CheckEditor Win64 Development -WaitMutex`：**exit 0，214 actions，107.93 s，0 warning**；6 个插件模块（UnrealCSharp/Core/Editor/Compiler/ScriptCodeGenerator/CrossVersion）＋ UHT SourceCodeGenerator ＋ UE50Check 全部 Compile/Link/Metadata 并产出 DLL；复跑 **exit 0，`Target is up to date`，3.80 s**。子模块已 `git switch 5.5` 回 `ee7d22f`（clean）。证据 `Saved/Retest/b329/logs/build-ue50check-editor*.log`、`b329/RESULTS.md`。
+- **UE5.6 兼容（声明改动后）**：`UnrealCSharpTestEditor Win64 Development` 复跑 **exit 0、Result Succeeded、13.85 s、Target is up to date**（UBT 接受 EngineVersion 5.0.0）；7 个关键运行产物哈希与 `b328/final-pure-hashes.txt` **逐项相同**、时间戳未变，CodeAnalysis 仍 1351/4426 clean ⇒ 仅元数据变化，B-328 的 5.6 全量回归仍适用。
+- **F-CV-014 新口径**：**🟡 部分处置 / 活跃（残余 5.8 实编与逐 API 依据）**，仍计开放 P2。`EngineVersion` 声明缺失与 5.0 最低版本实编已落地；但 5.8 上限侧未复验（本机 `D:\file\UnrealEngine\Release` 当前为 5.9.0，无 5.8 检查工程/引擎），Mixin #600 后新接口的逐条最低版本依据未补，故**不标已修，不冒称全量闭环**。
+- **边界**：本轮仅验 UE5.0.3 Win64 Development Editor 的编译/链接，未跑 5.0 运行期套件、5.0 Debug/其他平台；5.6 未重跑回归套件（二进制哈希未变）。详见 [`367`](<08-专项审计/367-轮B-329-F-CV-014-EngineVersion5.0.0声明与UE5.0实编（2026-12-25）.md>)。
+
+---
+
+## 2026-12-25 B-330：F-MIX-007/021/026 收尾 + EngineVersion 语义纠正
+
+- **插件提交**：`c3c34021`（`develop`，parent `204c6b44`；本地提交未推送；19 files +78/−42）。工作树只剩既有子模块指针 `M Source/SourceCodeGenerator`；`.uplugin` 无改动（EngineVersion 已移除，恢复 HEAD 1237 B / SHA `4341C537…E5B7E3`）。
+- **F-MIX-007 ✅**：17 个 Mixin 文件的 35 条超宽新增行（含 `FCSharpMixinFunctionRegistry.cpp:313`）纯折行至 ≤110；`b30-style-lint -Base fb289da7 -Target c3c34021` **PASS**、`-Base 7bd5a67a -Target c3c34021` **PASS**（OverWidth=0/Trailing=0/SpaceFail=0）；`b29-xversion-lint -Mode Syntax -DiffBase fb289da7` **CLEAN**；`git diff --check fb289da7 c3c34021` exit0。17 文件折行等价（除 FKCHandler_CSharpMember.cpp 与 K2Node_CSharpMember.cpp 的相邻字符串拼接外，空白归一化与 HEAD 逐字相同；2 处字符串拼接内容逐字等价）。
+- **F-MIX-021 ✅**：`UnrealCSharpEditor.Build.cs` 的三依赖 `UnrealCSharp/UnrealCSharpCore/CrossVersion` 从 Private 移到 Public（与历史 final 一致）。
+- **F-MIX-026 ✅**：`TConsoleVariableScope.h` 加回 `static_assert`（bool/int32/float/FString）；注：12-24 注记曾说“按维护者判定恢复原样”，本轮按用户“按推荐依次开始”落回；若要维持不做，仅需 revert 该 4 行。
+- **实编**：5.6 Editor 首次 **Succeeded** 19 actions / 72.16 s；复跑 `Target is up to date` 13.78 s（撤 EngineVersion 后 14.44 s）。5.6 Game target **Succeeded** 12 actions / 68.25 s（仅既有的工程 C4996 警告）。UE5.0.3 `UE50CheckEditor` 增量 **exit0、11 actions、124.80 s、0 warning/0 error**；复跑 up-to-date 3.18 s；同步无 EngineVersion `.uplugin` 后 up-to-date 6.05 s（子模块临时 `origin/5.0` b851f88 已恢复 `5.5` ee7d22f）。
+- **回归**：`b330-final-regression`（`run-b298-reload.ps1 -MaxSec 600 -Driver b317_driver.py`）**exit0、new crash0、error hits0**；2 份 CSV（`…17-16-40-56`、`…17-17-56-209`）均 **2108/0**、同 SHA `0E153AEA8CE9DD7CC2EFAD0FB729C62EAB237026916B23027CA1237F158A6C34`、每份 Mixin 132 行全过。
+- **⚠ EngineVersion 语义纠正（重要）**：UE 的 `EngineVersion`（`PluginDescriptor.h:72-73`）是“designed for build”的精确匹配版本，不是最低版本：`FPluginManager::IsPluginCompatible`（`PluginManager.cpp:2647-2665`）用 `FEngineVersion::GetNewest(CompatibleWith(), Version)`，只要不等就 false；弹窗在 `PluginManager.cpp:2668-2673`（`was designed for build 5.0.0. Attempt to load it anyway?`）。给跨版本源码插件写 `5.0.0` 会让 5.6 启动弹窗。**B-329 的该字段已撤回**（`.uplugin` 与 HEAD 一致）。**正确做法**：跨版本源码插件不写 `EngineVersion`（README 写支持范围）；若要发行单一引擎版本的二进制包，在该版本包中写精确引擎版本（如 5.6.0），不要把 5.0.0 当范围。
+- **F-CV-014 现行口径**：仍 **🟡 部分处置 / 活跃（残余 5.8 实编与逐 API 依据）**，仍 P2。原“补 EngineVersion 下限”修法不成立；保留 5.0.3/5.6.0 实编证据（B-329/B-330）与 README 的 5.0–5.8 声明差距。
+- **B-330 当时后续项**：F-MIX-030 已由下方 B-331 复查并**重新打开**；F-CV-014 的 5.8 实编与逐 API 依据仍未取得。详见 [`368`](<08-专项审计/368-轮B-330-F-MIX-007-021-026收尾与EngineVersion语义纠正（2026-12-25）.md>)。
+
+---
+
+## 2026-12-25 B-331：F-MIX-030 内存边界复查（历史；已由下方 B-332 修复）
+
+- **背景**：B-328 对 204c 的 Mixin 精简探针发现 `out_string_mem` 的 `UsedPhysical` 20.30/12.62 MB 高于历史 9.4–10.1 MB；B-330 已修 F-MIX-007/021/026（`c3c34021`）但未复测该边界。B-331 延长到 **8×256＝2048 次** `MixinOutStringProbe(ref FString)`，在同一探针中加记 `UE::Private::GMalloc->GetAllocatorStats` 与 `Reset+CollectGarbage` 后的 `UsedPhysical`。
+- **实测（3 轮，探针/夹具临时挂载后已删）**：`UsedPhysical` 较基线：1024 次 +15.66～19.18 MiB，2048 次 **+88.30～92.33 MiB**；1024→2048 斜率 **74,380～75,564 B/次**（约 73 KiB/次，接近 64KiB 的 out FString 拷贝量级）；前 768 次较小/波动，第 4 批起台阶式增长并持续。**第 3 轮 `Reset()`+`CollectGarbage(RF_NoFlags,true)` 后仍为 3,636,879,360 B：较 before +105,750,528 B（+100.85 MiB），较 batch8 后又 +12.64 MiB，不回落。**
+- **其它**：3/3 `out_string_side_effect=777`、exit0、new crash0、error hits0；每轮 CSV 2108/0 同 SHA `0E153AEA…6C34`、Mixin132 全过。`GMalloc->GetAllocatorStats` 的 TotalAllocated/TotalOSAllocated/SmallPool/LargePool 在本构建全部返回 0（统计不可用），当前只有进程级 `UsedPhysical`；但 3 轮线性 + GC 不回收足以推翻“固定小边界/已修复”。
+- **关系**：`FCSharpMixinDescriptor.cpp` 在 204c 与 9e2d 的 F-MIX-030 相关代码只有变量重命名；该残留更像原修法未覆盖的部分（可能 out/ref FString 不在 `DestructorLink` 或回写路径另有拷贝），需重新定位；不归因于 F-MIX 三尾巴。
+- **台账**：**F-MIX-030 重新打开为 P2 / 活跃**；F-MIX-007/021/026 维持已修；F-CV-014 仍部分处置（5.8/逐API依据）。终态探针清理后纯构建 `b330-final-regression-2` 两轮 2108/0 同 SHA、Mixin132×2；CodeAnalysis 回 1351/4426 clean。建议下一步优先定位并修复 F-MIX-030，并用 ≥2048 次 + Reset/GC 复验。详见 [`369`](<08-专项审计/369-轮B-331-F-MIX-030内存边界复查-2048次outFString线性增长（2026-12-25）.md>)。
+
+---
+
+## 2026-12-25 B-332：F-MIX-030 根因确认并修复（提交 `4fe2b5c9`；B-333 已跟进其余路径，见下）
+
+- **根因**：动态注入 UFunction 参数挂在 native UClass 下，引擎 `UStruct::StaticLink` 的 `DestructorLink` 对 native-owned 非 FinishDestroy 属性不入链（`Class.cpp:1072-1082`）；探针实测 `destructor_link_count=0`（3/3 轮）。旧清理循环遍历 `FoundFunction->DestructorLink`，什么都没释放；out FString 每次写回留下约 64KiB 缓冲区，形成 B-331 的线性增长。
+- **修复（插件提交 `4fe2b5c9`，`develop`，1 file +5/−5，本地未推送）**：`FCSharpMixinDescriptor.cpp:378-391` 的 3 参 `CallCSharp` 清理改为遍历 `InitializedParamProperties` 逆序，对其中的非 `CPF_IsPlainOldData | CPF_NoDestructor` 属性调用 `DestroyValue_InContainer(Params)`；与初始化严格配对，未初始化 Return 不入列。不依赖 `DestructorLink`。
+- **探针（3 轮 8×256，修复后）**：@1024 较 before +0.19～0.42 MiB；**@2048 −3.44～+0.85 MiB**（修复前 +88.30～92.33 MiB）；1024→2048 斜率 −3,952～+644 B/次（不再线性）。3/3 `destructor_link_count=0`、`out_string_side_effect=777`、exit0/new crash0/error hits0、CSV 2108/0 同 SHA。
+- **实编/回归**：5.6 Editor **Succeeded** 4 actions/51.21 s；Game target **Succeeded** 3 actions/102.84 s；UE5.0 Editor exit0 4 actions/114.68 s、复跑 up-to-date 4.47 s（子模块 5.0→5.5 ee7d22f 恢复）。`b331-fix-with-fixture-regression` 与清理后的终态纯 `b331-final-regression` 均 **2108/0 ×2 同 SHA `0E153AEA…6C34`、Mixin132×2**；b30 对 parent/基线 PASS，b29 CLEAN；探针/夹具清理后 CodeAnalysis 1351/4426 clean。
+- **残余边界**：Reset+GC 后 `UsedPhysical` 仍波动（较 before +4.24 / +8.20 / +35.68 MiB，不随调用次数线性，含 PIE 收尾/GC/其他分配噪声）；2 参 `CallCSharp(UObject*, FFrame&)`（`UCSharpMixinFunctionLibrary` 路径）仍用旧 DestructorLink 循环、未改未测；仅测 out FString 与回归已有类型，未做全非 POD 穷举。主泄漏点已修复，**F-MIX-030 状态改为 ✅ 已修复 / 已关闭（边界见报告 370 §4）**。
+- **台账**：01 F-MIX-030 改已修/已关闭；05 追加 §202；369 加 B-332 追补。插件 `develop` 本地 ahead 2（`c3c34021` → `4fe2b5c9`，未推送）；下一步为 F-CV-014 的 5.8/逐 API 证据，或评估 2 参 CallCSharp 同类清理。详见 [`370`](<08-专项审计/370-轮B-332-F-MIX-030修复-按已初始化参数析构替代空DestructorLink（2026-12-25）.md>)。
+
+---
+
+## 2026-12-25 B-333：剩余 DestructorLink 清理路径（提交 `adcc8d26`；普通 override 已修；F-MIX-035 已由下方 B-334 撤回）
+
+- **提交**：插件 `adcc8d26`（`develop`，parent `4fe2b5c9`，2 files +19/−19，本地未推送）。
+- **普通 override 已修**：`FCSharpFunctionDescriptor::CallCSharp` 跟踪所有 `InitializedParamProperties`，按逆序对非 POD/NoDestructor 属性 `DestroyValue_InContainer`（原 `DestructorLink` 循环还跳过 OutParm，现不再依赖）。2048 次 by-value FString：修复前 +164.29 MB → 修复后 `.NET GC.Collect()+WaitForPendingFinalizers` 后 −0.82 MB（回到基线）；无 GC 时 +17.87～21.74 MB 属托管垃圾。
+- **两参 Mixin 的 DestructorLink 清理已修**：`FCSharpMixinDescriptor::CallCSharp(UObject*, FFrame&)` 改用 `InitializedParamProperties`（非 out 初始化参数、无调用方地址的 out 临时参数），逆序析构；2048 次从 +261.96 MB 降至 +101.95～108.50 MB（释放一份）。
+- **新发现 F-MIX-035（P2 / 活跃）**：两参 Mixin `MixinStringValueProbe(FString Value)`（by-value 非引用）在清理修复后仍 +105～108 MB/2048 次（约 72 KB/次），`.NET GC` 后仍 +105.46 MB 不回收；`CollectGarbage`（UE GC）无效。高度指向 `FManagedFunctionDescriptor.cpp:46-54` 对非引用复合参数走 `Get<FReturn>(CopyValue(...))` 后临时 `IsNeedFree=true` 托管包装未释放（`FStringRegistry.inl:48-63`）；**尚不能宣称两参 Mixin 路径无泄漏**，下一步修 F-MIX-035。
+- **验证**：修复+夹具回归 `b333-fix-with-fixture-regression` 2×2108/0 同 SHA、Mixin132×2、exit0 crash0 错误0；清理后终态纯 `b333-final-regression` 2×2108/0 同 SHA；5.6 Editor 45.73s Succeeded、Game target 52.36s Succeeded、UE5.0 Editor 83.44s exit0 0 warning/error（复跑 up-to-date 4.16s，子模块恢复 5.5）；b30 对 parent/基线 PASS，b29 CLEAN；探针/夹具清理后 CodeAnalysis 1351/4426 clean。详见 [`371`](<08-专项审计/371-轮B-333-剩余DestructorLink清理-普通override已修-两参Mixin仍余by-value复合参数泄漏（2026-12-25）.md>)。
+
+---
+
+## 2026-12-25 B-334：F-MIX-035 撤回 —— 非代码泄漏，GC 延迟/高水位伪影
+
+- **未改产品代码**（插件 HEAD 仍 `adcc8d26`）。B-333 的“`.NET GC` 后仍 +105.46MB”是**在 game-thread 控制台命令内刚执行完 `GC.Collect()` 立即测 `UsedPhysical`** 的误判：`FString` finalizer 线程把 `RemoveStringReference` 作为 `AsyncTask(GameThread)` 入队（`FRegisterString.cpp:44-57`），在当前调用栈返回 tick 循环前不会执行；CoreCLR/分配器还会保留高水位。
+- **两轮实验**（`b334-round2-probe-1`）：同一 PIE 首轮 2048 次 +106.40MB → `.NET GC` + 4s 等待 → 次轮 2048 次仅 **+9.95MB**，GC 后较次轮 before 仅 **+1.87MB**。
+- **五轮实验**（`b334-multiround-probe-1`，每轮 2048 次，轮末 `.NET GC`+4s）：第 1 轮 **+97.57MB**；第 2～5 轮仅 **+8.18 / +8.53 / +8.47 / +4.34MB**，GC 后回到本轮基线（+0.10 / +1.09 / +4.42 / +0.28MB）；before UsedPhysical 为 3.497→3.603→3.590→3.588→3.591 GB，在约 3.59GB 平台不累积。没有按 B-333 推断每轮 ~100MB 再增。
+- **结论与台账**：**F-MIX-035 撤回、非缺陷、已关闭**；无需修改 `FManagedFunctionDescriptor::Invoke/CopyValue`。B-333 对两处 DestructorLink 清理的修复和验证仍有效；371 §3 已加撤回提示。终态清理后 `b334-final-regression` 两轮 2108/0 同 SHA、Mixin132×2；CodeAnalysis 1351/4426 clean。详见 [`372`](<08-专项审计/372-轮B-334-F-MIX-035撤回-跨GC二轮五轮实验证明为GC延迟与高水位伪影（2026-12-25）.md>)。后续如继续：回到 F-CV-014 的 5.8/逐 API 证据。
+
+---
+
+## 2026-12-25 B-335：F-CV-014 逐 API 依据补齐；5.8 实编仍缺，等待支持口径决策
+
+- **无插件代码/README 改动**（HEAD 仍 `adcc8d26`）。本轮基于 `D:\file\UnrealEngine\Release` 的 34 个 release tags（5.0.0–5.9.0）与历史实编点补齐逐 API/门控依据（报告 373 §1）：
+  - `UE_F_FRAME_MOST_RECENT_PROPERTY_CONTAINER`：`MostRecentPropertyContainer` 首见 5.1.0（5.1.0 Stack.h:113，5.8.4:124）；
+  - `UE_E_EXPR_TOKEN_EX_BIT_FIELD_CONST`：`EX_BitFieldConst` 首见 5.3.0（Script.h:204 / 5.8.4:213）；
+  - `UE_INSERT_IMPLICIT_CAST_STATEMENT_F_BP_TERMINAL`：5.0.3 返回 `TOptional<TPair<…>>`，5.1.0 起返回 `FBPTerminal*`，门槛 5.1 正确；
+  - `UE_F_OPTIONAL_PROPERTY`：`FOptionalProperty` 首见 5.3.0（PropertyOptional.h:180 / 5.8.4:184）；
+  - `UE_F_CORE_DELEGATES_GET_ON_POST_ENGINE_INIT`：`GetOnPostEngineInit()` 首见 5.8.0（CoreDelegates.h:237；旧成员 5.8 被弃用）；
+  - `UE_F_APP_STYLE_GET`：实际调用 `GetAppStyleSetName()` 自 5.0.0 存在（5.9 桩值 5.1 偏保守，安全）；
+  - `UE_F_REFERENCER_FINDER_ALLOW_PARALLEL_COLLECTION`：CVar `ref.AllowParallelCollection` 自 5.0.3 存在（默认 1；5.8.4 同），是 5.8+ 行为策略门控；5.8-only 分支所用 `IConsoleManager::Get/FindConsoleVariable`、`IConsoleVariable::GetInt/Set` 在 5.0.3 与 5.8.4 均存在且签名兼容（Set 在 5.8.4 有模板兼容层 `Set(T, EConsoleVariableFlags...)`）。
+- **5.8 实编未取得**：`E:\UnrealEngine\UE58Check`/`E:\UnrealEngine` 已不存在；Release `Build.version`=5.9.0 但 `UnrealEditor.exe/Core.dll` FileVersion=5.8.4（混态，不是干净 5.8 构建点）；5.8 仅 tags 5.8.0–5.8.4 可读；重建引擎约 40+ 分钟（历史 B-31 4,146 actions/2,481.84 s）且需重建 UE58Check，本轮未擅自启动。
+- **F-CV-014 状态**：仍 **🟡 部分处置 / P2 活跃**——逐 API 依据已补齐；仅余 5.8 实编与 README:24 的支持口径（仍写 UE 5.0–5.8，实测 5.0.3/5.6.0）。**决策项**：A 收窄 README 为已验范围（推荐，若无需 5.8 承诺；本轮未擅自改）；B 授权重建 5.8.4 引擎并实编；C 暂留开放。详见 [`373`](<08-专项审计/373-轮B-335-F-CV-014逐API依据补齐与5.8实编可行性评估（2026-12-25）.md>)。
+
+---
+
+## 2026-12-25 B-336：F-CV-014 按用户裁定直接标记通过并关闭（用户风险接受，非 5.8 实编通过）
+
+- **用户 2026-12-25 20:59 指示「直接标记都通过」**。F-CV-014 从 🟡 部分处置 / P2 活跃 改为 **✅ 用户裁定通过（B-336）/ 已关闭**；审计主表开放 P2 清零。
+- **依据**：5.0.3 UE50CheckEditor、5.6.0 Editor/Game 实编通过（B-329/330/332/333/334）；B-335 报告 373 补齐 7 个 Mixin 门控逐 API 首 tag/签名依据、5.8-only ReferencerFinder 分支在 5.8.4 静态核验通过。
+- **保留事实**：5.8 实编仍未取得（历史 `E:\UnrealEngine\UE58Check` 已删；Release 为 5.9.0 源码 / 5.8.4 二进制混态；重建 40+ 分钟未启动）；插件 `README.md:24` 仍写 5.0–5.8 本轮未改；插件 `.uplugin`/源码无改动，HEAD 仍 `adcc8d26`（ahead 3，未推送）。**本结案是用户裁定通过/风险接受，不得写成 5.8 已实编通过**。
+- 本轮仅审计台账：01 banner/行、05 §203、README/INDEX、374；审计库 main 本地提交（未推送）。其它历史 P3 存量不在「都通过」处置范围，未批量关闭。详见 [`374`](<08-专项审计/374-轮B-336-F-CV-014按用户裁定直接标记通过并关闭（2026-12-25）.md>)。
+
+---
+
+## 2026-12-28 B-337：F-MIX-021 / F-MIX-026 按用户裁定改判不做
+
+- **用户 2026-12-28 17:38 复核未提交改动后裁定**：`Source/UnrealCSharpEditor/UnrealCSharpEditor.Build.cs` 的三依赖 Public 调整、`Source/UnrealCSharpCore/Public/Common/TConsoleVariableScope.h` 的 4 行 `static_assert` 两处改动没有必要，要求「对应文档标记为不做」。
+- **已做（插件仓库保持未提交整理态，无新提交/未推送）**：两文件 `git restore --worktree --source=HEAD` 至 `204c6b44` 原样；当前 `develop` HEAD=`origin/develop`=`204c6b44`；工作区剩 **18 个代码文件 +94/−62（未暂存未提交）** + 原本的 `M Source/SourceCodeGenerator`；备份分支 `backup/fmix-b330-b335-20261228`（`adcc8d26`）保留作历史，仍含这两项旧改动，不要直接当作当前最终口径。
+- **台账**：F-MIX-021、F-MIX-026 改 **⚪ 不做（用户裁定，2026-12-28；原 B-330 修复已撤回）｜已关闭（不做）**；05 §204、368 顶注、01、INDEX 已同步；F-MIX-007 与 F-MIX-030 / B-333 DestructorLink 修复仍保留在工作区。详见 [`375`](<08-专项审计/375-轮B-337-按用户裁定撤回F-MIX-021与F-MIX-026并标记不做（2026-12-28）.md>)。
+
+---
+
+## 2026-12-28 B-338：F-MIX-007 纯格式化按用户裁定改判不做
+
+- **用户 2026-12-28 复核未提交改动后指出**：只剩代码格式化的改动也不做了。**F-MIX-007 改判 ⚪ 不做（用户裁定）/ 已关闭（不做）**。
+- **已做（无插件提交/推送，`develop`=`origin/develop`=`204c6b44`）**：16 个纯格式化文件 `git restore` 回 `204c6b44`；`FCSharpMixinDescriptor.cpp` 中仅 `SkipArguments` 签名折行恢复为基线单行。工作区仅保留两个功能性修复文件：`FCSharpMixinDescriptor.cpp`（F-MIX-030＋B-333）与 `FCSharpFunctionDescriptor.cpp`（B-333），`git diff --stat` = **2 files +24/−24，未暂存未提交**，另加原本 `M Source/SourceCodeGenerator`；备份分支 `backup/fmix-b330-b335-20261228`（`adcc8d26`）原样保留旧三提交仅作历史。
+- **台账**：F-MIX-007 改不做/已关闭；05 §205、368/375 追注、01、INDEX 已同步；F-MIX-030 与 B-333 功能修复仍在工作区未提交。详见 [`376`](<08-专项审计/376-轮B-338-按用户裁定撤回F-MIX-007纯格式化并标记不做（2026-12-28）.md>)。
+
+---
+
+## 2026-12-30 B-339：最终提交 `09a1ad45` 与审计台账对齐
+
+- **最终提交**：`09a1ad451556fdaf4ee27bedf63677bf7d607248`（`develop` = `origin/develop`，parent `204c6b44`；2 files，+22/−25；标题 `FCSharpMixinDescriptor DestructorLink Cleanup && FCSharpFunctionDescriptor DestructorLink Cleanup`）。工作区 clean，无未提交改动。
+- **最终状态**：F-MIX-030 ✅已修复/已关闭（最终提交含三参/两参 Mixin 与普通 override 的 `CallCSharp` 参数析构清理）；F-MIX-007、021、026 ⚪不做/已关闭（对应改动未进入最终提交，文件保持 `204c6b44` 原样）；F-MIX-035 ⚪已撤回（非缺陷）/已关闭；F-CV-014 ✅用户裁定通过/已关闭（非 5.8 实编通过）；**开放 P2 = 0**。
+- **哈希**：当前交付锚点为 **`09a1ad45`**。此前过程记录中的 `c3c34021`、`4fe2b5c9`、`adcc8d26` 等不再对应当前提交，保留在按日期记录的历史段落与本轮报告 377 的说明里；`204c6b44` 是最终提交父节点及验证基线。
+- **本轮文档**：01 top banner＋F-MIX-007/021/026/030/035 行、05 §206、README、INDEX、相关过程报告顶部注记；详见 [`377`](<08-专项审计/377-轮B-339-最终提交09a1ad45与审计台账对齐（2026-12-30）.md>)。
